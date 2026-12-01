@@ -170,6 +170,33 @@ class CommandParserTest {
     }
 
     @Test
+    @DisplayName("Get command preserves filenames that contain spaces")
+    void testGetCommandWithSpacedFileName() {
+        CommandParser.ParsedCommand quoted = parser.parse(
+                "/get \"Final Semester Project Report 2026.pdf\"");
+        assertEquals(CommandParser.CommandType.GET, quoted.type());
+        assertEquals("Final Semester Project Report 2026.pdf", quoted.primaryArg());
+        assertNull(quoted.secondaryArg());
+
+        CommandParser.ParsedCommand quotedWithDest = parser.parse(
+                "/get \"Final Report.pdf\" \"C:\\My Documents\\saved.pdf\"");
+        assertEquals(CommandParser.CommandType.GET, quotedWithDest.type());
+        assertEquals("Final Report.pdf", quotedWithDest.primaryArg());
+        assertEquals("C:\\My Documents\\saved.pdf", quotedWithDest.secondaryArg());
+
+        CommandParser.ParsedCommand unquoted = parser.parse("/get Final Report.pdf");
+        assertEquals(CommandParser.CommandType.GET, unquoted.type());
+        assertEquals("Final Report.pdf", unquoted.primaryArg());
+        assertNull(unquoted.secondaryArg());
+
+        CommandParser.ParsedCommand unquotedWithPathDest = parser.parse(
+                "/get lecture.pdf downloads/saved.pdf");
+        assertEquals(CommandParser.CommandType.GET, unquotedWithPathDest.type());
+        assertEquals("lecture.pdf", unquotedWithPathDest.primaryArg());
+        assertEquals("downloads/saved.pdf", unquotedWithPathDest.secondaryArg());
+    }
+
+    @Test
     @DisplayName("Unknown command starting with / returns INVALID with help tip")
     void testUnknownCommand() {
         CommandParser.ParsedCommand cmd = parser.parse("/unknown_command");
