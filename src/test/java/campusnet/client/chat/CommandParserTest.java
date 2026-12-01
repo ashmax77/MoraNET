@@ -194,6 +194,12 @@ class CommandParserTest {
         assertEquals(CommandParser.CommandType.GET, unquotedWithPathDest.type());
         assertEquals("lecture.pdf", unquotedWithPathDest.primaryArg());
         assertEquals("downloads/saved.pdf", unquotedWithPathDest.secondaryArg());
+
+        CommandParser.ParsedCommand spacedNameWithPathDest = parser.parse(
+                "/get Final Report.pdf downloads/saved.pdf");
+        assertEquals(CommandParser.CommandType.GET, spacedNameWithPathDest.type());
+        assertEquals("Final Report.pdf", spacedNameWithPathDest.primaryArg());
+        assertEquals("downloads/saved.pdf", spacedNameWithPathDest.secondaryArg());
     }
 
     @Test

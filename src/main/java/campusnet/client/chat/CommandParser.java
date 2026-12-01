@@ -194,12 +194,21 @@ public class CommandParser {
             return new ParsedCommand(CommandType.GET, null, tokens.get(0), null, null);
         }
 
-        // Unquoted multi-word input with no path-like trailing token is treated as a
-        // remote file name that contains spaces (e.g. /get Final Report.pdf).
-        if (!containsQuote(args) && !looksLikeLocalPath(tokens.get(tokens.size() - 1))) {
+        // Path-like final token is the destination; everything before it is the remote name
+        // (supports "/get Final Report.pdf downloads/saved.pdf").
+        if (looksLikeLocalPath(tokens.get(tokens.size() - 1))) {
+            String fileName = String.join(" ", tokens.subList(0, tokens.size() - 1));
+            String destination = tokens.get(tokens.size() - 1);
+            return new ParsedCommand(CommandType.GET, null, fileName, destination, null);
+        }
+
+        // Unquoted multi-word input with no path-like destination is a spaced remote name
+        // (e.g. /get Final Report.pdf).
+        if (!containsQuote(args)) {
             return new ParsedCommand(CommandType.GET, null, String.join(" ", tokens), null, null);
         }
 
+        // Quoted name with a non-path destination: first token is name, remainder is dest.
         String fileName = tokens.get(0);
         String destination = String.join(" ", tokens.subList(1, tokens.size()));
         return new ParsedCommand(CommandType.GET, null, fileName, destination, null);
