@@ -218,6 +218,7 @@ All keys are read from `config/server.properties`. Each key has a hard-coded def
 | `file.idleTimeoutSec` | 30 | M4 |
 | `discovery.port` | 8888 | M3 |
 | `token.ttlSec` | 60 | M5 |
+| `token.maxPerUser` | 5 | M5 |
 | `user.<name>` | alice, bob, partner (see docs) | M5 |
 
 ---
