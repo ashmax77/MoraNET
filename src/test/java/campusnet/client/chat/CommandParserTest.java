@@ -184,10 +184,16 @@ class CommandParserTest {
         assertEquals("Final Report.pdf", quotedWithDest.primaryArg());
         assertEquals("C:\\My Documents\\saved.pdf", quotedWithDest.secondaryArg());
 
-        CommandParser.ParsedCommand unquoted = parser.parse("/get Final Report.pdf");
-        assertEquals(CommandParser.CommandType.GET, unquoted.type());
-        assertEquals("Final Report.pdf", unquoted.primaryArg());
-        assertNull(unquoted.secondaryArg());
+        CommandParser.ParsedCommand simpleDest = parser.parse("/get file.pdf destination");
+        assertEquals(CommandParser.CommandType.GET, simpleDest.type());
+        assertEquals("file.pdf", simpleDest.primaryArg());
+        assertEquals("destination", simpleDest.secondaryArg());
+
+        CommandParser.ParsedCommand quotedNamePlainDest = parser.parse(
+                "/get \"Final Report.pdf\" destination");
+        assertEquals(CommandParser.CommandType.GET, quotedNamePlainDest.type());
+        assertEquals("Final Report.pdf", quotedNamePlainDest.primaryArg());
+        assertEquals("destination", quotedNamePlainDest.secondaryArg());
 
         CommandParser.ParsedCommand unquotedWithPathDest = parser.parse(
                 "/get lecture.pdf downloads/saved.pdf");
