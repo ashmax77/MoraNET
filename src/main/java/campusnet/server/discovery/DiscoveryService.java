@@ -130,16 +130,20 @@ public class DiscoveryService implements Service {
     /**
      * Best-effort IPv6 multicast listener on the same UDP port.
      * Failures are logged and ignored so IPv4 discovery keeps working.
+     * Any channel or membership created before a failed publish is released in {@code finally}.
      */
     private void startIpv6SideChannel(int port) {
+        DatagramChannel v6 = null;
+        List<MembershipKey> joined = new ArrayList<>();
+        Thread t = null;
+        boolean published = false;
         try {
-            DatagramChannel v6 = DatagramChannel.open(StandardProtocolFamily.INET6);
+            v6 = DatagramChannel.open(StandardProtocolFamily.INET6);
             v6.setOption(StandardSocketOptions.SO_REUSEADDR, true);
             v6.setOption(StandardSocketOptions.IP_MULTICAST_LOOP, true);
             v6.bind(new InetSocketAddress(InetAddress.getByName("::"), port));
 
             InetAddress group = InetAddress.getByName(Protocol.DISCOVERY_IPV6_MULTICAST);
-            List<MembershipKey> joined = new ArrayList<>();
             Enumeration<NetworkInterface> nics = NetworkInterface.getNetworkInterfaces();
             if (nics != null) {
                 while (nics.hasMoreElements()) {
@@ -164,24 +168,19 @@ public class DiscoveryService implements Service {
             }
 
             CountDownLatch ready = new CountDownLatch(1);
-            Thread t = new Thread(
-                    () -> receiveLoop(v6, ready, "discovery-service-ipv6"),
+            DatagramChannel receiveChannel = v6;
+            t = new Thread(
+                    () -> receiveLoop(receiveChannel, ready, "discovery-service-ipv6"),
                     "discovery-service-ipv6");
             t.setDaemon(true);
             t.start();
 
             if (!ready.await(2, TimeUnit.SECONDS)) {
-                t.interrupt();
-                closeQuietly(v6);
-                dropMembershipKeys(joined);
                 throw new IOException(
                         "DiscoveryService: IPv6 receive loop did not start within 2 seconds");
             }
 
             if (stopped.get()) {
-                t.interrupt();
-                closeQuietly(v6);
-                dropMembershipKeys(joined);
                 return;
             }
 
@@ -190,6 +189,7 @@ public class DiscoveryService implements Service {
             }
             this.ipv6Channel = v6;
             this.ipv6Thread = t;
+            published = true;
             LOG.log(System.Logger.Level.INFO,
                     "DiscoveryService IPv6 multicast listening on {0} port {1}",
                     Protocol.DISCOVERY_IPV6_MULTICAST, port);
@@ -200,6 +200,14 @@ public class DiscoveryService implements Service {
         } catch (IOException e) {
             LOG.log(System.Logger.Level.WARNING,
                     "DiscoveryService: IPv6 discovery unavailable: {0}", e.getMessage());
+        } finally {
+            if (!published) {
+                if (t != null) {
+                    t.interrupt();
+                }
+                dropMembershipKeys(joined);
+                closeQuietly(v6);
+            }
         }
     }
 
