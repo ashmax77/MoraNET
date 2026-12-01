@@ -72,6 +72,11 @@ public class DiscoveryService implements Service {
     /** Guarded by {@link #membershipLock}. */
     private final List<MembershipKey> membershipKeys = new ArrayList<>();
     private final Object membershipLock = new Object();
+    /**
+     * Serializes IPv6 publish vs {@link #stop()} so a side-channel thread is never
+     * left running without being stored for join, or stored after stop already finished.
+     */
+    private final Object lifecycleLock = new Object();
     private volatile int boundPort;
 
     /**
@@ -180,16 +185,19 @@ public class DiscoveryService implements Service {
                         "DiscoveryService: IPv6 receive loop did not start within 2 seconds");
             }
 
-            if (stopped.get()) {
-                return;
+            synchronized (lifecycleLock) {
+                if (stopped.get()) {
+                    // stop() already ran (or is running after the CAS); do not publish.
+                    // finally releases local channel/memberships and joins this thread.
+                    return;
+                }
+                synchronized (membershipLock) {
+                    membershipKeys.addAll(joined);
+                }
+                this.ipv6Channel = v6;
+                this.ipv6Thread = t;
+                published = true;
             }
-
-            synchronized (membershipLock) {
-                membershipKeys.addAll(joined);
-            }
-            this.ipv6Channel = v6;
-            this.ipv6Thread = t;
-            published = true;
             LOG.log(System.Logger.Level.INFO,
                     "DiscoveryService IPv6 multicast listening on {0} port {1}",
                     Protocol.DISCOVERY_IPV6_MULTICAST, port);
@@ -207,6 +215,7 @@ public class DiscoveryService implements Service {
                 }
                 dropMembershipKeys(joined);
                 closeQuietly(v6);
+                joinQuietly(t);
             }
         }
     }
@@ -223,19 +232,29 @@ public class DiscoveryService implements Service {
 
     @Override
     public void stop() {
-        if (!stopped.compareAndSet(false, true)) {
-            return;
-        }
         List<MembershipKey> keysToDrop;
-        synchronized (membershipLock) {
-            keysToDrop = new ArrayList<>(membershipKeys);
-            membershipKeys.clear();
+        DatagramChannel v4;
+        DatagramChannel v6;
+        Thread t4;
+        Thread t6;
+        synchronized (lifecycleLock) {
+            if (!stopped.compareAndSet(false, true)) {
+                return;
+            }
+            synchronized (membershipLock) {
+                keysToDrop = new ArrayList<>(membershipKeys);
+                membershipKeys.clear();
+            }
+            v4 = channel;
+            v6 = ipv6Channel;
+            t4 = discoveryThread;
+            t6 = ipv6Thread;
         }
         dropMembershipKeys(keysToDrop);
-        closeQuietly(channel);
-        closeQuietly(ipv6Channel);
-        joinQuietly(discoveryThread);
-        joinQuietly(ipv6Thread);
+        closeQuietly(v4);
+        closeQuietly(v6);
+        joinQuietly(t4);
+        joinQuietly(t6);
         LOG.log(System.Logger.Level.INFO, "DiscoveryService stopped.");
     }
 
