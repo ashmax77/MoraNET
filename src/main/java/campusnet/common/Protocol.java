@@ -20,6 +20,12 @@ public final class Protocol {
     /** Default UDP discovery port. */
     public static final int DEFAULT_DISCOVERY_PORT = 8888;
 
+    /**
+     * Link-local IPv6 multicast group used for LAN discovery (IPv6 has no broadcast).
+     * Clients send {@code DISCOVER} here; the server joins this group on eligible NICs.
+     */
+    public static final String DISCOVERY_IPV6_MULTICAST = "ff02::c4e";
+
     /** Number of bytes in a frame length header (4-byte big-endian int). */
     public static final int HEADER_SIZE = 4;
 

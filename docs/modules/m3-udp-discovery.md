@@ -8,10 +8,12 @@
 
 ## 1. Module Purpose
 
-This module implements LAN-based server discovery using UDP broadcast. A client can
-locate the CampusNet server on the same network without knowing its IP address. The
-server listens for a standard discovery request and replies with its chat and file ports.
-The client derives the server's host IP from the reply datagram's source address.
+This module implements LAN-based server discovery using UDP. IPv4 clients use broadcast
+(plus loopback fallback); IPv6 clients use link-local multicast `ff02::c4e` (plus `::1`).
+A client can locate the CampusNet server on the same network without knowing its IP
+address. The server listens for a standard discovery request and replies with its chat
+and file ports. The client derives the server's host IP from the reply datagram's source
+address.
 
 This satisfies Functional Requirement FR6 from `docs/ARCHITECTURE.md` (Section 1.2):
 

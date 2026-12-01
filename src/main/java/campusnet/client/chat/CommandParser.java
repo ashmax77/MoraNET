@@ -1,5 +1,8 @@
 package campusnet.client.chat;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
  * Parses console input into client commands (M2).
  *
@@ -9,7 +12,7 @@ package campusnet.client.chat;
  * - /pm {@code <user>} {@code <text>}: sends PRIVATE {@code <user>} {@code <text>}
  * - /list: sends LIST
  * - /put {@code <path>}: initiates file upload
- * - /get {@code <name>} [dest]: initiates file download
+ * - /get {@code <name>} [dest]: initiates file download (quote names/paths that contain spaces)
  * - /info: displays local network interface information
  * - /discover: discovers servers on the local network
  * - /ping: sends PING
@@ -87,7 +90,7 @@ public class CommandParser {
               /pm <user> <text>       Send a private message to a specific user
               /list                   List online users
               /put <path>             Upload a local file to the server
-              /get <name> [dest]      Download a file from the server
+              /get <name> [dest]      Download a file (quote names with spaces)
               /info                   Show local network interface diagnostics
               /discover               Search for CampusNet servers on the LAN
               /ping                   Send a ping to the server
@@ -181,10 +184,91 @@ public class CommandParser {
         if (args.isEmpty()) {
             return new ParsedCommand(CommandType.INVALID, null, null, null, "Usage: /get <name> [dest]");
         }
-        String[] parts = args.split("\\s+", 2);
-        String fileName = unquote(parts[0]);
-        String destination = (parts.length > 1 && !parts[1].isBlank()) ? unquote(parts[1].trim()) : null;
+
+        final List<String> tokens;
+        try {
+            tokens = tokenizeArgs(args);
+        } catch (IllegalArgumentException e) {
+            return new ParsedCommand(CommandType.INVALID, null, null, null, e.getMessage());
+        }
+        if (tokens.isEmpty() || tokens.get(0).isEmpty()) {
+            return new ParsedCommand(CommandType.INVALID, null, null, null, "Usage: /get <name> [dest]");
+        }
+
+        if (tokens.size() == 1) {
+            return new ParsedCommand(CommandType.GET, null, tokens.get(0), null, null);
+        }
+
+        // Path-like final token is the destination; everything before it is the remote name
+        // (supports "/get Final Report.pdf downloads/saved.pdf" and "/get file.pdf downloads/x").
+        if (looksLikeLocalPath(tokens.get(tokens.size() - 1))) {
+            String fileName = String.join(" ", tokens.subList(0, tokens.size() - 1));
+            String destination = tokens.get(tokens.size() - 1);
+            return new ParsedCommand(CommandType.GET, null, fileName, destination, null);
+        }
+
+        // Otherwise: first token is the remote name, remainder is the destination.
+        // Spaced remote names without a path-like dest must be quoted
+        // (e.g. /get "Final Report.pdf" out.pdf).
+        String fileName = tokens.get(0);
+        String destination = String.join(" ", tokens.subList(1, tokens.size()));
         return new ParsedCommand(CommandType.GET, null, fileName, destination, null);
+    }
+
+    /**
+     * Splits arguments into tokens while preserving quoted substrings that contain spaces.
+     *
+     * @throws IllegalArgumentException if a quote is opened but never closed
+     */
+    private static List<String> tokenizeArgs(String args) {
+        List<String> tokens = new ArrayList<>();
+        StringBuilder current = new StringBuilder();
+        Character quote = null;
+
+        for (int i = 0; i < args.length(); i++) {
+            char c = args.charAt(i);
+            if (quote != null) {
+                if (c == quote) {
+                    quote = null;
+                } else {
+                    current.append(c);
+                }
+                continue;
+            }
+            if (c == '"' || c == '\'') {
+                quote = c;
+                continue;
+            }
+            if (Character.isWhitespace(c)) {
+                if (current.length() > 0) {
+                    tokens.add(current.toString());
+                    current.setLength(0);
+                }
+                continue;
+            }
+            current.append(c);
+        }
+
+        if (quote != null) {
+            throw new IllegalArgumentException(
+                    "Unclosed quote in /get arguments. Usage: /get <name> [dest]");
+        }
+
+        if (current.length() > 0) {
+            tokens.add(current.toString());
+        }
+        return tokens;
+    }
+
+    private static boolean looksLikeLocalPath(String token) {
+        return token.contains("/")
+                || token.contains("\\")
+                || token.equals(".")
+                || token.equals("..")
+                || token.startsWith("./")
+                || token.startsWith(".\\")
+                || token.startsWith("../")
+                || token.startsWith("..\\");
     }
 
     private String unquote(String s) {

@@ -151,6 +151,7 @@ All keys are read through the `Config` interface from `config/server.properties`
 | `dashboard.port` | 8080 | HTTP/SSE dashboard |
 | `discovery.port` | 8888 | M3 |
 | `token.ttlSec` | 60 | M5 |
+| `token.maxPerUser` | 5 | M5 |
 | `user.<name>` | `alice=pw1,STUDENT`, `bob=pw2,LECTURER`, `partner=pw3,EXTERNAL` | M5 |
 
 ## 4. Ownership and conflict-avoidance rules

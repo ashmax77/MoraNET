@@ -170,6 +170,59 @@ class CommandParserTest {
     }
 
     @Test
+    @DisplayName("Get command preserves filenames that contain spaces")
+    void testGetCommandWithSpacedFileName() {
+        CommandParser.ParsedCommand quoted = parser.parse(
+                "/get \"Final Semester Project Report 2026.pdf\"");
+        assertEquals(CommandParser.CommandType.GET, quoted.type());
+        assertEquals("Final Semester Project Report 2026.pdf", quoted.primaryArg());
+        assertNull(quoted.secondaryArg());
+
+        CommandParser.ParsedCommand quotedWithDest = parser.parse(
+                "/get \"Final Report.pdf\" \"C:\\My Documents\\saved.pdf\"");
+        assertEquals(CommandParser.CommandType.GET, quotedWithDest.type());
+        assertEquals("Final Report.pdf", quotedWithDest.primaryArg());
+        assertEquals("C:\\My Documents\\saved.pdf", quotedWithDest.secondaryArg());
+
+        CommandParser.ParsedCommand simpleDest = parser.parse("/get file.pdf destination");
+        assertEquals(CommandParser.CommandType.GET, simpleDest.type());
+        assertEquals("file.pdf", simpleDest.primaryArg());
+        assertEquals("destination", simpleDest.secondaryArg());
+
+        CommandParser.ParsedCommand quotedNamePlainDest = parser.parse(
+                "/get \"Final Report.pdf\" destination");
+        assertEquals(CommandParser.CommandType.GET, quotedNamePlainDest.type());
+        assertEquals("Final Report.pdf", quotedNamePlainDest.primaryArg());
+        assertEquals("destination", quotedNamePlainDest.secondaryArg());
+
+        CommandParser.ParsedCommand unquotedWithPathDest = parser.parse(
+                "/get lecture.pdf downloads/saved.pdf");
+        assertEquals(CommandParser.CommandType.GET, unquotedWithPathDest.type());
+        assertEquals("lecture.pdf", unquotedWithPathDest.primaryArg());
+        assertEquals("downloads/saved.pdf", unquotedWithPathDest.secondaryArg());
+
+        CommandParser.ParsedCommand spacedNameWithPathDest = parser.parse(
+                "/get Final Report.pdf downloads/saved.pdf");
+        assertEquals(CommandParser.CommandType.GET, spacedNameWithPathDest.type());
+        assertEquals("Final Report.pdf", spacedNameWithPathDest.primaryArg());
+        assertEquals("downloads/saved.pdf", spacedNameWithPathDest.secondaryArg());
+    }
+
+    @Test
+    @DisplayName("Get command rejects unclosed quotes instead of silently stripping them")
+    void testGetCommandUnclosedQuoteIsInvalid() {
+        CommandParser.ParsedCommand doubleQuote = parser.parse("/get \"unclosed.pdf");
+        assertTrue(doubleQuote.isInvalid());
+        assertNotNull(doubleQuote.errorMessage());
+        assertTrue(doubleQuote.errorMessage().toLowerCase().contains("unclosed quote"));
+
+        CommandParser.ParsedCommand singleQuote = parser.parse("/get 'still open");
+        assertTrue(singleQuote.isInvalid());
+        assertNotNull(singleQuote.errorMessage());
+        assertTrue(singleQuote.errorMessage().toLowerCase().contains("unclosed quote"));
+    }
+
+    @Test
     @DisplayName("Unknown command starting with / returns INVALID with help tip")
     void testUnknownCommand() {
         CommandParser.ParsedCommand cmd = parser.parse("/unknown_command");

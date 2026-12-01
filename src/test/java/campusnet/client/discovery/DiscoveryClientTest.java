@@ -28,6 +28,16 @@ class DiscoveryClientTest {
     }
 
     @Test
+    void ipv6MulticastGroup_isLinkLocal() throws Exception {
+        assertEquals("ff02::c4e", Protocol.DISCOVERY_IPV6_MULTICAST);
+        java.net.InetAddress group = java.net.InetAddress.getByName(Protocol.DISCOVERY_IPV6_MULTICAST);
+        assertTrue(group instanceof java.net.Inet6Address,
+                "Discovery multicast group must resolve as IPv6");
+        assertTrue(((java.net.Inet6Address) group).isMulticastAddress(),
+                "Discovery IPv6 group must be multicast");
+    }
+
+    @Test
     void discoverRequestFormat_utf8Encodable() {
         String request = "DISCOVER " + Protocol.VERSION;
         byte[] bytes = request.getBytes(java.nio.charset.StandardCharsets.UTF_8);

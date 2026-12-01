@@ -17,3 +17,24 @@ jobs:
 
       - name: Build and test
         run: docker run --rm moranet-build mvn -B verify
+
+      - name: Build runtime image
+        run: docker build -t moranet:ci .
+
+      - name: Smoke-test runtime image
+        run: |
+          docker rm -f moranet-smoke >/dev/null 2>&1 || true
+          docker run -d --name moranet-smoke -p 18080:8080 moranet:ci
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:18080/api/health; then
+              echo
+              echo "Docker runtime smoke test: PASS"
+              docker rm -f moranet-smoke >/dev/null 2>&1 || true
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "Docker runtime smoke test: FAIL"
+          docker logs moranet-smoke || true
+          docker rm -f moranet-smoke >/dev/null 2>&1 || true
+          exit 1
