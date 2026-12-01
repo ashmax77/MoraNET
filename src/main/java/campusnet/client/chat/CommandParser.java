@@ -260,10 +260,6 @@ public class CommandParser {
         return tokens;
     }
 
-    private static boolean containsQuote(String s) {
-        return s.indexOf('"') >= 0 || s.indexOf('\'') >= 0;
-    }
-
     private static boolean looksLikeLocalPath(String token) {
         return token.contains("/")
                 || token.contains("\\")
