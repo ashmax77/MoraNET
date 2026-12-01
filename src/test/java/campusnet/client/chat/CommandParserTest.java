@@ -203,6 +203,20 @@ class CommandParserTest {
     }
 
     @Test
+    @DisplayName("Get command rejects unclosed quotes instead of silently stripping them")
+    void testGetCommandUnclosedQuoteIsInvalid() {
+        CommandParser.ParsedCommand doubleQuote = parser.parse("/get \"unclosed.pdf");
+        assertTrue(doubleQuote.isInvalid());
+        assertNotNull(doubleQuote.errorMessage());
+        assertTrue(doubleQuote.errorMessage().toLowerCase().contains("unclosed quote"));
+
+        CommandParser.ParsedCommand singleQuote = parser.parse("/get 'still open");
+        assertTrue(singleQuote.isInvalid());
+        assertNotNull(singleQuote.errorMessage());
+        assertTrue(singleQuote.errorMessage().toLowerCase().contains("unclosed quote"));
+    }
+
+    @Test
     @DisplayName("Unknown command starting with / returns INVALID with help tip")
     void testUnknownCommand() {
         CommandParser.ParsedCommand cmd = parser.parse("/unknown_command");

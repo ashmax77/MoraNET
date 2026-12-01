@@ -185,7 +185,12 @@ public class CommandParser {
             return new ParsedCommand(CommandType.INVALID, null, null, null, "Usage: /get <name> [dest]");
         }
 
-        List<String> tokens = tokenizeArgs(args);
+        final List<String> tokens;
+        try {
+            tokens = tokenizeArgs(args);
+        } catch (IllegalArgumentException e) {
+            return new ParsedCommand(CommandType.INVALID, null, null, null, e.getMessage());
+        }
         if (tokens.isEmpty() || tokens.get(0).isEmpty()) {
             return new ParsedCommand(CommandType.INVALID, null, null, null, "Usage: /get <name> [dest]");
         }
@@ -216,6 +221,8 @@ public class CommandParser {
 
     /**
      * Splits arguments into tokens while preserving quoted substrings that contain spaces.
+     *
+     * @throws IllegalArgumentException if a quote is opened but never closed
      */
     private static List<String> tokenizeArgs(String args) {
         List<String> tokens = new ArrayList<>();
@@ -244,6 +251,11 @@ public class CommandParser {
                 continue;
             }
             current.append(c);
+        }
+
+        if (quote != null) {
+            throw new IllegalArgumentException(
+                    "Unclosed quote in /get arguments. Usage: /get <name> [dest]");
         }
 
         if (current.length() > 0) {
