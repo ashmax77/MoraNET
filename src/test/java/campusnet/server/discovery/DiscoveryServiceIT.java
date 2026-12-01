@@ -11,6 +11,7 @@ import java.net.DatagramPacket;
 import java.net.DatagramSocket;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.SocketAddress;
 import java.nio.ByteBuffer;
 import java.nio.channels.DatagramChannel;
 import java.nio.charset.StandardCharsets;
@@ -93,6 +94,26 @@ class DiscoveryServiceIT {
         }
     }
 
+    private static String sendAndReceiveIpv6(int servicePort, String request) throws Exception {
+        try (DatagramChannel sock = DatagramChannel.open(java.net.StandardProtocolFamily.INET6)) {
+            sock.bind(null);
+            sock.socket().setSoTimeout(1000);
+            byte[] req = request.getBytes(StandardCharsets.UTF_8);
+            sock.send(ByteBuffer.wrap(req),
+                    new InetSocketAddress(InetAddress.getByName("::1"), servicePort));
+
+            ByteBuffer buf = ByteBuffer.allocate(513);
+            SocketAddress src = sock.receive(buf);
+            if (src == null) {
+                return null;
+            }
+            buf.flip();
+            byte[] bytes = new byte[buf.remaining()];
+            buf.get(bytes);
+            return new String(bytes, StandardCharsets.UTF_8);
+        }
+    }
+
     // ── Tests ──────────────────────────────────────────────────────────────────
 
     /**
@@ -124,6 +145,23 @@ class DiscoveryServiceIT {
             svc.start();
             String reply = sendAndReceive(svc.localPort(), "DISCOVER campusnet/1");
             assertNotNull(reply, "Service must reply to a valid DISCOVER request");
+            assertEquals("SERVER " + chatPort + " " + filePort, reply.trim());
+        } finally {
+            svc.stop();
+        }
+    }
+
+    @Test
+    @Timeout(5)
+    void discover_ipv6Loopback_returnsCorrectServerPorts() throws Exception {
+        int chatPort = 5000;
+        int filePort = 5001;
+        ServerContext ctx = contextWithPorts(chatPort, filePort);
+        DiscoveryService svc = new DiscoveryService(ctx);
+        try {
+            svc.start();
+            String reply = sendAndReceiveIpv6(svc.localPort(), "DISCOVER campusnet/1");
+            assertNotNull(reply, "Service must reply to a valid DISCOVER over IPv6 loopback");
             assertEquals("SERVER " + chatPort + " " + filePort, reply.trim());
         } finally {
             svc.stop();
