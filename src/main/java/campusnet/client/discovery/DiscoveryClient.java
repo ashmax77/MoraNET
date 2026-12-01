@@ -22,6 +22,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Enumeration;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Optional;
 
@@ -159,7 +160,12 @@ public class DiscoveryClient implements ServerLocator {
                 continue;
             }
 
-            for (SelectionKey key : sel.selectedKeys()) {
+            Optional<ServerInfo> found = Optional.empty();
+            // Remove each key via Iterator — never clear() while for-each is active.
+            Iterator<SelectionKey> it = sel.selectedKeys().iterator();
+            while (it.hasNext()) {
+                SelectionKey key = it.next();
+                it.remove();
                 if (!key.isReadable()) {
                     continue;
                 }
@@ -185,11 +191,14 @@ public class DiscoveryClient implements ServerLocator {
 
                 Optional<ServerInfo> parsed = parseReply(text, srcAddr);
                 if (parsed.isPresent()) {
-                    sel.selectedKeys().clear();
-                    return parsed;
+                    found = parsed;
+                    break;
                 }
             }
             sel.selectedKeys().clear();
+            if (found.isPresent()) {
+                return found;
+            }
         }
     }
 

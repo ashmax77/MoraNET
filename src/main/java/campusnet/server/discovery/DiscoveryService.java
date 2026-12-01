@@ -69,7 +69,9 @@ public class DiscoveryService implements Service {
     private volatile DatagramChannel ipv6Channel;
     private volatile Thread discoveryThread;
     private volatile Thread ipv6Thread;
+    /** Guarded by {@link #membershipLock}. */
     private final List<MembershipKey> membershipKeys = new ArrayList<>();
+    private final Object membershipLock = new Object();
     private volatile int boundPort;
 
     /**
@@ -137,6 +139,7 @@ public class DiscoveryService implements Service {
             v6.bind(new InetSocketAddress(InetAddress.getByName("::"), port));
 
             InetAddress group = InetAddress.getByName(Protocol.DISCOVERY_IPV6_MULTICAST);
+            List<MembershipKey> joined = new ArrayList<>();
             Enumeration<NetworkInterface> nics = NetworkInterface.getNetworkInterfaces();
             if (nics != null) {
                 while (nics.hasMoreElements()) {
@@ -149,7 +152,7 @@ public class DiscoveryService implements Service {
                             continue;
                         }
                         MembershipKey key = v6.join(group, nic);
-                        membershipKeys.add(key);
+                        joined.add(key);
                         LOG.log(System.Logger.Level.DEBUG,
                                 "DiscoveryService: joined {0} on {1}", group, nic.getName());
                     } catch (IOException e) {
@@ -160,15 +163,33 @@ public class DiscoveryService implements Service {
                 }
             }
 
-            this.ipv6Channel = v6;
-            CountDownLatch ignored = new CountDownLatch(1);
+            CountDownLatch ready = new CountDownLatch(1);
             Thread t = new Thread(
-                    () -> receiveLoop(v6, ignored, "discovery-service-ipv6"),
+                    () -> receiveLoop(v6, ready, "discovery-service-ipv6"),
                     "discovery-service-ipv6");
             t.setDaemon(true);
-            this.ipv6Thread = t;
             t.start();
-            ignored.await(1, TimeUnit.SECONDS);
+
+            if (!ready.await(2, TimeUnit.SECONDS)) {
+                t.interrupt();
+                closeQuietly(v6);
+                dropMembershipKeys(joined);
+                throw new IOException(
+                        "DiscoveryService: IPv6 receive loop did not start within 2 seconds");
+            }
+
+            if (stopped.get()) {
+                t.interrupt();
+                closeQuietly(v6);
+                dropMembershipKeys(joined);
+                return;
+            }
+
+            synchronized (membershipLock) {
+                membershipKeys.addAll(joined);
+            }
+            this.ipv6Channel = v6;
+            this.ipv6Thread = t;
             LOG.log(System.Logger.Level.INFO,
                     "DiscoveryService IPv6 multicast listening on {0} port {1}",
                     Protocol.DISCOVERY_IPV6_MULTICAST, port);
@@ -197,19 +218,27 @@ public class DiscoveryService implements Service {
         if (!stopped.compareAndSet(false, true)) {
             return;
         }
-        for (MembershipKey key : membershipKeys) {
+        List<MembershipKey> keysToDrop;
+        synchronized (membershipLock) {
+            keysToDrop = new ArrayList<>(membershipKeys);
+            membershipKeys.clear();
+        }
+        dropMembershipKeys(keysToDrop);
+        closeQuietly(channel);
+        closeQuietly(ipv6Channel);
+        joinQuietly(discoveryThread);
+        joinQuietly(ipv6Thread);
+        LOG.log(System.Logger.Level.INFO, "DiscoveryService stopped.");
+    }
+
+    private static void dropMembershipKeys(List<MembershipKey> keys) {
+        for (MembershipKey key : keys) {
             try {
                 key.drop();
             } catch (RuntimeException ignored) {
                 // best effort
             }
         }
-        membershipKeys.clear();
-        closeQuietly(channel);
-        closeQuietly(ipv6Channel);
-        joinQuietly(discoveryThread);
-        joinQuietly(ipv6Thread);
-        LOG.log(System.Logger.Level.INFO, "DiscoveryService stopped.");
     }
 
     private static void closeQuietly(DatagramChannel ch) {
