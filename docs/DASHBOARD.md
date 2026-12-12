@@ -1,4 +1,6 @@
-# MoraNET Web Dashboard
+# MoraNET Demo Stage
+
+The browser UI is a guided **run-of-show** for the viva. One step is active at a time; only that step’s narrator should speak.
 
 ## Start
 
@@ -14,19 +16,35 @@ With Docker:
 docker compose up --build
 ```
 
+## How to present
+
+1. Keep the **port strip** visible (chat / file / discovery / dashboard).
+2. Use the left **Run-of-show** rail — steps 0–8 in fixed order.
+3. Read the **talk line**, do the on-screen actions, then follow the **handoff** cue.
+4. Use **Next step** only when the current member finishes.
+5. Console clients remain the primary proof for dual-user JOIN/LEAVE; the dashboard holds one live chat session.
+
+| Step | Member | Screen focus |
+|---|---|---|
+| 0 | M1 | Live ports |
+| 1 | M2 | Network interfaces |
+| 2 | M3 | UDP discovery |
+| 3 | M5 | Login alice / bob |
+| 4 | M1 | Broadcast + LIST |
+| 5 | M5 | Private message |
+| 6 | M4 | Upload / download on TCP 5001 |
+| 7 | M5 | EXTERNAL denied |
+| 8 | M4 + M5 / M1 close | Smoke demo + wrap-up |
+
 ## Architecture
 
-The browser uses same-origin HTTP and Server-Sent Events. `DashboardServer` is a JDK HTTP gateway that:
+`DashboardServer` is a JDK HTTP gateway. It does not reimplement networking logic:
 
-- Opens real TCP chat sessions and sends length-prefixed frames.
-- Calls `DiscoveryClient` for UDP discovery.
-- Calls `FileClient` for uploads and downloads.
-- Calls `NetInfo` for interface diagnostics.
-- Reads the shared `ServerContext` for configuration, authentication, and tokens.
-- Lists and downloads files through `StorageService` paths.
-
-The dashboard does not implement role checks, token logic, protocol framing, UDP discovery, or file
-streaming itself. Those responsibilities remain in M1-M5 Java components.
+- Chat frames over TCP 5000
+- `DiscoveryClient` for UDP 8888
+- `FileClient` / storage for TCP 5001
+- `NetInfo` for interface diagnostics
+- Shared `ServerContext` for auth and tokens
 
 ## API
 
@@ -43,11 +61,11 @@ streaming itself. Those responsibilities remain in M1-M5 Java components.
 | GET | `/api/files` | List stored files |
 | POST | `/api/files/upload` | Multipart upload |
 | GET | `/api/files/{name}?sessionId={id}` | Download a stored file |
-| POST | `/api/demo/run` | Run discovery, auth, PING, upload, download, and checksum steps |
+| POST | `/api/demo/run` | Discovery, auth, PING, upload, download, checksum |
 
 ## Security
 
 - Browser uploads and downloads require an authenticated dashboard chat session.
 - M5 permissions remain authoritative for private chat and file operations.
-- Full transfer tokens are never printed or returned as dashboard protocol data.
-- File names remain flat and are validated through M4 storage rules.
+- Full transfer tokens are never printed in the UI.
+- File names remain flat and validated through M4 storage rules.
