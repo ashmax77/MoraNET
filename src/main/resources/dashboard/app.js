@@ -2,7 +2,9 @@ const state = {
   sessionId: null,
   eventSource: null,
   step: 0,
-  loggedInAs: null
+  loggedInAs: null,
+  /** Survives step remounts that recreate #chatMessages. */
+  chatHistory: []
 };
 
 const $ = (id) => document.getElementById(id);
@@ -141,7 +143,22 @@ function ensureChatBox() {
   return `<div class="chat-box" id="chatMessages"></div>`;
 }
 
+/** Re-paint #chatMessages from state after a step remounts the empty shell. */
+function restoreChatHistory() {
+  const box = $("chatMessages");
+  if (!box) return;
+  box.replaceChildren();
+  for (const entry of state.chatHistory) {
+    const line = document.createElement("p");
+    line.className = `chat-line ${entry.kind}`;
+    line.textContent = entry.text;
+    box.appendChild(line);
+  }
+  box.scrollTop = box.scrollHeight;
+}
+
 function appendChat(text, kind = "server") {
+  state.chatHistory.push({ text: String(text), kind });
   const box = $("chatMessages");
   if (!box) return;
   const line = document.createElement("p");
@@ -159,7 +176,11 @@ async function connectAs(user, pass) {
     if (state.eventSource) state.eventSource.close();
   }
   const created = await api("/api/chat/sessions", { method: "POST" });
+  if (!created || !created.id) {
+    throw new Error("Chat session create failed: missing id");
+  }
   state.sessionId = created.id;
+  state.chatHistory = [];
   state.eventSource = new EventSource(`/api/chat/sessions/${state.sessionId}/events`);
   state.eventSource.onmessage = (event) => {
     let frame;
@@ -177,14 +198,14 @@ async function sendFrame(frame) {
     toast("Open a chat session first");
     return;
   }
-  logProtocol("send", frame);
-  appendChat(frame, "out");
   try {
     const data = await api(`/api/chat/sessions/${state.sessionId}/frames`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ frame })
     });
+    logProtocol("send", frame);
+    appendChat(frame, "out");
     (data.responses || []).forEach((response) => {
       appendChat(response, "server");
       logProtocol("receive", response);
@@ -192,6 +213,7 @@ async function sendFrame(frame) {
     return data.responses || [];
   } catch (error) {
     toast(error.message);
+    logProtocol("receive", `ERR ${error.message}`);
     appendChat(error.message, "server");
     return [];
   }
@@ -278,6 +300,7 @@ function renderLoginStep(root) {
       toast("Logged in as bob");
     } catch (error) { toast(error.message); }
   };
+  restoreChatHistory();
 }
 
 function renderChatStep(root) {
@@ -292,15 +315,21 @@ function renderChatStep(root) {
     </div>
     ${ensureChatBox()}
     <p class="hint">Need a session first (step 3). If empty, go back and login as alice.</p>`;
-  $("broadcastBtn").onclick = () => sendFrame($("broadcastInput").value.trim() || "Hello campus");
+  $("broadcastBtn").onclick = () => {
+    const text = $("broadcastInput").value.trim() || "Hello campus";
+    // Wire protocol requires the MSG verb (console client adds this for plain text).
+    const frame = text.toUpperCase().startsWith("MSG ") ? text : `MSG ${text}`;
+    sendFrame(frame);
+  };
   $("listBtn").onclick = () => sendFrame("LIST");
   $("pingBtn").onclick = () => sendFrame("PING");
+  restoreChatHistory();
 }
 
 function renderPrivateStep(root) {
   root.innerHTML = `
     <h2>Private message</h2>
-    <p class="hint">M5 speaks. Prefer alice → bob. Use a second console for bob if you need live receive evidence.</p>
+    <p class="hint">M5 speaks. Prefer alice → bob. Bob must be online (second console: <code>/login bob pw2</code>) or you get <code>ERR NO_SUCH_USER</code>.</p>
     <div class="row">
       <input id="pmUser" value="bob" style="width:140px">
       <input id="pmText" value="Secret lab note" style="flex:1;min-width:180px">
@@ -310,6 +339,7 @@ function renderPrivateStep(root) {
     <p class="hint">Optional M1 beat after this: kill a console client and show LEAVE on the peer.</p>`;
   $("pmBtn").onclick = () =>
     sendFrame(`PRIVATE ${$("pmUser").value.trim()} ${$("pmText").value.trim()}`);
+  restoreChatHistory();
 }
 
 function renderFilesStep(root) {
@@ -366,6 +396,7 @@ function renderExternalStep(root) {
   };
   $("denyPmBtn").onclick = () => sendFrame("PRIVATE alice hello from external");
   $("denyPutBtn").onclick = () => sendFrame("FILE_PUT 12 denied.txt");
+  restoreChatHistory();
 }
 
 function renderCloseStep(root) {
