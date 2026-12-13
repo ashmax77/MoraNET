@@ -133,10 +133,46 @@ The client broadcasts `DISCOVER campusnet/1`. The server replies unicast with `S
 - JDK 17 or higher
 - Apache Maven 3.8 or higher
 
-### Commands
+### Run locally
+
+`ServerMain` starts the three network backends and the embedded web dashboard in one JVM. Start them together; there are no separate backend launch commands.
+
+From the repository root, build the executable JAR and start the server:
+
+```powershell
+mvn -B clean package
+java -jar target/campusnet-1.0-SNAPSHOT.jar config/server.properties
+```
+
+Keep that terminal running. The services are available on the local machine at:
+
+| Service | Local address | Purpose |
+|---|---|---|
+| Chat backend | `localhost:5000` (TCP) | Chat, authentication, and commands |
+| File backend | `localhost:5001` (TCP) | File upload and download |
+| Discovery backend | `localhost:8888` (UDP) | LAN server discovery |
+| Web dashboard | [http://localhost:8080](http://localhost:8080) (HTTP) | Browser interface and API |
+
+Open [http://localhost:8080](http://localhost:8080) in a browser. The health endpoint at [http://localhost:8080/api/health](http://localhost:8080/api/health) reports the live service ports.
+
+To run the interactive console client, open a second terminal in the repository root:
+
+```powershell
+java -cp target/classes campusnet.client.ClientMain localhost:5000
+```
+
+Passing `localhost:5000` connects directly to the local chat server instead of relying on UDP auto-discovery. Stop the server with `Ctrl+C`; uploaded files are stored under `storage/`.
+
+The same server command uses the defaults in code if the configuration file is omitted:
+
+```powershell
+java -jar target/campusnet-1.0-SNAPSHOT.jar
+```
+
+### Build and test
 
 ```bash
-# Compile and run full test suite (150 unit + 46 integration tests)
+# Compile and run full test suite
 mvn -B verify
 
 # Run unit tests only (no sockets opened)
@@ -148,14 +184,8 @@ mvn verify -Dit.test=M1LongSoakIT -Dm1.long.soak=true
 # Run automated end-to-end demo rehearsal
 mvn -B -Dit.test=CampusNetE2EIT verify
 
-# Build package without tests
+# Build package without running tests
 mvn -B package -DskipTests
-
-# Run the server with configuration file
-java -cp target/classes campusnet.server.ServerMain config/server.properties
-
-# Run the client (uses UDP auto-discovery by default)
-java -cp target/classes campusnet.client.ClientMain
 ```
 
 > [!TIP]
@@ -182,20 +212,20 @@ docker run --rm moranet-build mvn -B verify
 docker compose down
 ```
 
-The container exposes TCP ports `5000` and `5001` and UDP discovery port `8888`. Uploaded files are kept in the `moranet-storage` Docker volume.
+The container publishes TCP ports `5000`, `5001`, and `8080`, plus UDP discovery port `8888`. Open [http://localhost:8080](http://localhost:8080) to use the dashboard. Uploaded files are kept in the `moranet-storage` Docker volume.
 
 ### Web Dashboard
 
-Start the server and open `http://localhost:8080` for the MoraNET control dashboard.
+The dashboard is served by the same `ServerMain` process as the chat, file, and discovery backends; it is not a separate web-app development server. Start the server using the [local run instructions](#run-locally), then open [http://localhost:8080](http://localhost:8080).
 
 ```bash
-java -cp target/classes campusnet.server.ServerMain config/server.properties
-# Or via Docker:
+# Or run all services and the dashboard in Docker:
 docker compose up --build
 ```
 
-The dashboard communicates with the real Java TCP 5000 chat service, UDP 8888 discovery service,
-TCP 5001 file service, M5 authentication/tokens, and M2 network information through an HTTP/SSE gateway.
+The guided dashboard is a nine-step demo run-of-show (steps 0–8). It shows live backend status and ports, network interfaces, UDP discovery, authentication and roles, chat, private messages, file transfers, and access-control behavior. Chat output is retained while moving between demo steps. The browser talks to the real Java TCP 5000 chat service, UDP 8888 discovery service, and TCP 5001 file service through the same-origin HTTP/SSE gateway; authentication, tokens, and file permissions are shared with the backends.
+
+The default demo accounts are `alice` / `pw1` (STUDENT), `bob` / `pw2` (LECTURER), and `partner` / `pw3` (EXTERNAL). They are configured in `config/server.properties`; change them before using the demo outside a local development environment.
 
 Integration tests are tagged `@Tag("integration")` and run during `verify`. Unit tests do not open sockets.
 
